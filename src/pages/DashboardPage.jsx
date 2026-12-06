@@ -1,11 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  BriefcaseBusiness, CalendarDays, CheckCircle2, ChevronLeft,
-  CircleAlert, FolderOpen, Plus, Wallet, Bell, FileText, Award, FileUp, Compass
+  Activity, BriefcaseBusiness, CalendarDays, CheckCircle2, ChevronLeft,
+  CircleAlert, Clock3, FolderOpen, Plus, Wallet, Bell, FileText, Award, FileUp, Compass
 } from 'lucide-react';
 import { daysUntil, formatDate, todayLongPersian, toPersianDigits } from '../dateUtils';
 import { CASE_PHASES, inferCasePhase } from '../utils/adliranParser';
-import { financeTotals, money, moneyShort, taskUrgency } from '../utils/helpers';
+import { detectStaleCases, financeTotals, money, moneyShort, taskUrgency } from '../utils/helpers';
 import { EmptyState, StatCard, StatusPill } from '../components/UI';
 import { DonutChart, FinanceOverviewBars, PhasePipelineChart } from '../components/Charts';
 import TaskRow from '../components/TaskRow';
@@ -24,15 +24,22 @@ export default function DashboardPage({
   onNavigate,
   onCreateCase,
   onOpenAdliranImport,
+  onSyncAdliranCase,
   onToggleTask,
   onQuickAddTask,
   archivedCount = 0
 }) {
+  const [staleThreshold, setStaleThreshold] = useState(45);
+  const [showAllStale, setShowAllStale] = useState(false);
   const recentCases = useMemo(
     () => [...cases].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')).slice(0, 6),
     [cases]
   );
   const urgent = useMemo(() => [...overdueTasks, ...dueTodayTasks].slice(0, 6), [overdueTasks, dueTodayTasks]);
+  const staleCases = useMemo(
+    () => detectStaleCases(cases, events, tasks, staleThreshold),
+    [cases, events, tasks, staleThreshold]
+  );
 
   const weekSessions = useMemo(
     () => upcomingTasks.filter((t) => t.taskType === 'جلسه' && t.dueDate && daysUntil(t.dueDate) >= 0 && daysUntil(t.dueDate) <= 7),
@@ -161,6 +168,118 @@ export default function DashboardPage({
           tone="gold"
           onClick={() => onNavigate('finance')}
         />
+      </section>
+
+      {/* v1.2 Stale Case Radar (45+ days inactive without future hearing/supervision) */}
+      <section className={`panel stale-radar-panel ${staleCases.length > 0 ? 'has-stale' : 'is-healthy'}`}>
+        <div className="panel-heading">
+          <div className="stale-radar-title-wrap">
+            <span className={`stale-radar-ico ${staleCases.length > 0 ? 'is-alert' : 'is-ok'}`}>
+              <Activity size={18} />
+            </span>
+            <div>
+              <h3>
+                رادار پرونده‌های راکد (بیش از {toPersianDigits(staleThreshold)} روز بدون رویداد)
+              </h3>
+              <p>
+                پرونده‌های «در جریان» که هیچ رویداد جدیدی نداشته‌اند و وقت رسیدگی، نظارت یا اقدام آینده‌ای هم برایشان ثبت نشده است.
+              </p>
+            </div>
+          </div>
+          <div className="row-actions">
+            <div className="view-switch" role="group" aria-label="آستانه راکد بودن">
+              {[30, 45, 60].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={staleThreshold === d ? 'active' : ''}
+                  onClick={() => setStaleThreshold(d)}
+                >
+                  {toPersianDigits(d)} روز
+                </button>
+              ))}
+            </div>
+            <StatusPill tone={staleCases.length > 0 ? 'red' : 'green'} dot>
+              {staleCases.length > 0
+                ? `${toPersianDigits(staleCases.length)} پرونده راکد`
+                : 'وضعیت پایدار'}
+            </StatusPill>
+          </div>
+        </div>
+
+        {staleCases.length > 0 ? (
+          <>
+            <div className="stale-radar-grid">
+              {(showAllStale ? staleCases : staleCases.slice(0, 6)).map((entry) => {
+                const c = entry.caseItem;
+                return (
+                  <article key={c.id} className="stale-case-card">
+                    <div className="stale-card-top">
+                      <span className="stale-days-badge">
+                        <Clock3 size={12} /> {toPersianDigits(entry.inactiveDays)} روز بدون رویداد
+                      </span>
+                      <StatusPill tone="blue">{c.stage || 'بدوی'}</StatusPill>
+                    </div>
+                    <button type="button" className="stale-card-title" onClick={() => onOpenCase(c.id)}>
+                      {c.title}
+                    </button>
+                    <div className="stale-card-meta">
+                      <span>موکل: <b>{c.clientName}</b></span>
+                      <span>{c.branch || 'مرجع رسیدگی ثبت نشده'}</span>
+                    </div>
+                    <div className="stale-last-ev">
+                      آخرین رویداد ({formatDate(entry.lastEventIso)}): <span>{entry.lastEventTitle}</span>
+                    </div>
+                    <div className="stale-card-actions">
+                      <button
+                        type="button"
+                        className="button button-outline button-small"
+                        onClick={() => onSyncAdliranCase?.(c)}
+                        title="بررسی وضعیت جدید با آپلود PDF عدلیران"
+                      >
+                        <FileUp size={13} /> آپدیت PDF
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-ghost button-small"
+                        onClick={() => onQuickAddTask?.(c.id)}
+                      >
+                        <Plus size={13} /> ثبت پیگیری
+                      </button>
+                      <button
+                        type="button"
+                        className="text-icon"
+                        onClick={() => onOpenCase(c.id)}
+                      >
+                        ورود <ChevronLeft size={13} />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            {staleCases.length > 6 && (
+              <div className="stale-expand-row">
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => setShowAllStale((v) => !v)}
+                >
+                  {showAllStale
+                    ? 'نمایش کمتر'
+                    : `نمایش همه ${toPersianDigits(staleCases.length)} پرونده راکد`}
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="stale-healthy-strip">
+            <CheckCircle2 size={16} />
+            <span>
+              رادار سبز است: همه پرونده‌های در جریان دفتر ظرف {toPersianDigits(staleThreshold)} روز اخیر رویداد فعال یا وقت رسیدگی/نظارت آینده دارند.
+            </span>
+          </div>
+        )}
       </section>
 
       {/* Office Graphical Pipeline Overview */}

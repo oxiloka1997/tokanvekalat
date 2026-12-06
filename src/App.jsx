@@ -33,6 +33,7 @@ import {
 } from './components/UI';
 import AdliranImportModal from './components/AdliranImportModal';
 import ContractModal from './components/ContractModal';
+import { CaseWonWorkflowModal, HearingOutcomeModal, LinkCaseModal } from './components/WorkflowPrompts';
 import TopbarCalendarPopover from './components/TopbarCalendarPopover';
 import CaseDetail from './components/CaseDetail';
 import DashboardPage from './pages/DashboardPage';
@@ -89,6 +90,9 @@ export default function App() {
   const [adliranModalOpen, setAdliranModalOpen] = useState(false);
   const [adliranTargetCase, setAdliranTargetCase] = useState(null);
   const [contractModalCase, setContractModalCase] = useState(null);
+  const [hearingPrompt, setHearingPrompt] = useState(null);
+  const [wonWorkflowCase, setWonWorkflowCase] = useState(null);
+  const [linkModalCase, setLinkModalCase] = useState(null);
   const [commandOpen, setCommandOpen] = useState(false);
   const [confirmState, setConfirmState] = useState({ open: false });
 
@@ -792,6 +796,12 @@ export default function App() {
       setCaseModalOpen(false);
       setSelectedCaseId(caseId);
       showToast(editingCase ? 'تغییرات پرونده ذخیره شد.' : 'پرونده جدید با موفقیت ثبت شد.');
+
+      // v1.2 Workflow Prompt: Case transitioned to Closed-Won ('مختومه' + 'برد')
+      const wasAlreadyClosedWon = editingCase?.status === 'مختومه' && editingCase?.outcome === 'برد';
+      if (payload.status === 'مختومه' && payload.outcome === 'برد' && !wasAlreadyClosedWon) {
+        setWonWorkflowCase({ ...(editingCase || {}), ...payload, id: caseId });
+      }
     } catch (error) {
       showToast(`ذخیره پرونده ناموفق بود: ${error.message}`, 'error');
     } finally {
@@ -819,6 +829,10 @@ export default function App() {
       }).catch(() => {});
       await logActivity('تغییر مرحله پرونده', 'case', item.id, item.title, stage);
       showToast(`مرحله پرونده به «${stage}» تغییر یافت.`);
+
+      if (stage === 'مختومه' && item.outcome === 'برد') {
+        setWonWorkflowCase({ ...item, stage: 'مختومه', status: 'مختومه' });
+      }
     } catch (error) {
       showToast(`تغییر مرحله انجام نشد: ${error.message}`, 'error');
     }
@@ -1064,6 +1078,12 @@ export default function App() {
       }).catch(() => {});
       await logActivity(nextStatus === 'انجام‌شده' ? 'اتمام اقدام' : 'بازگشایی اقدام', 'task', task.id, task.title);
       showToast(nextStatus === 'انجام‌شده' ? 'اقدام به‌عنوان انجام‌شده ثبت شد.' : 'اقدام بازگشایی شد.');
+
+      // v1.2 Workflow Prompt: Post-Hearing outcome capture when a Hearing task is completed
+      if (nextStatus === 'انجام‌شده' && task.taskType === 'جلسه') {
+        const parentCase = cases.find((c) => c.id === task.caseId);
+        if (parentCase) setHearingPrompt({ task, caseItem: parentCase });
+      }
     } catch (error) {
       showToast(`تغییر وضعیت ناموفق بود: ${error.message}`, 'error');
     }
@@ -1088,8 +1108,270 @@ export default function App() {
         systemGenerated: true
       }).catch(() => {});
       await logActivity('تغییر وضعیت اقدام', 'task', task.id, task.title, status);
+      if (status === 'انجام‌شده' && task.status !== 'انجام‌شده' && task.taskType === 'جلسه') {
+        const parentCase = cases.find((c) => c.id === task.caseId);
+        if (parentCase) setHearingPrompt({ task, caseItem: parentCase });
+      }
     } catch (error) {
       showToast(error.message, 'error');
+    }
+  };
+
+  // =========================================================
+  // v1.2 Smart Workflow Handlers & Bidirectional Case Linking
+  // =========================================================
+  const handleSaveHearingOutcome = async ({
+    caseItem,
+    task,
+    summaryText,
+    markHearingClosed,
+    addNextSchedule,
+    nextScheduleType,
+    nextDateJalali,
+    nextTime,
+    nextTitle,
+    addExpertOrder,
+    expertDueJalali
+  }) => {
+    if (!user || !caseItem) return false;
+    const now = new Date().toISOString();
+    const casePatch = { updatedAt: now };
+
+    try {
+      // 1. Save hearing minutes event
+      const minutesDesc = [
+        summaryText,
+        markHearingClosed ? 'ختم رسیدگی اعلام شد — پرونده در انتظار صدور رأی.' : ''
+      ].filter(Boolean).join('\n');
+
+      await addDoc(collectionRef(user.uid, 'events'), {
+        caseId: caseItem.id,
+        type: 'جلسه رسیدگی برگزار شد',
+        title: `خروجی جلسه: ${task.title}`,
+        occurredOn: todayISO(),
+        description: minutesDesc || 'جلسه رسیدگی برگزار گردید.',
+        createdAt: now
+      });
+
+      if (markHearingClosed) {
+        casePatch.currentPhase = 'hearing';
+        casePatch.currentStatusNote = 'ختم رسیدگی اعلام شده — در انتظار صدور و ابلاغ رأی';
+      }
+
+      // 2. Optional next hearing or supervision schedule
+      if (addNextSchedule && nextDateJalali) {
+        const nextIso = jalaliToISO(nextDateJalali);
+        if (!nextIso) {
+          showToast('تاریخ وقت بعدی معتبر نیست.', 'error');
+          return false;
+        }
+        const isNextHearing = nextScheduleType === 'جلسه';
+        await addDoc(collectionRef(user.uid, 'tasks'), {
+          caseId: caseItem.id,
+          title: nextTitle || (isNextHearing ? 'ادامه جلسه رسیدگی' : 'پیگیری وقت نظارت شعبه'),
+          dueDate: nextIso,
+          priority: 'مهم',
+          status: 'در انتظار',
+          taskType: isNextHearing ? 'جلسه' : 'پیگیری اداری',
+          assignee: task.assignee || '',
+          sessionTime: isNextHearing ? (nextTime || '09:30') : '',
+          sessionKind: isNextHearing ? 'ادامه رسیدگی' : 'جلسه اول',
+          noticeDate: null,
+          daysAllowed: null,
+          deadlineVerified: false,
+          statutoryBasis: 'ثبت‌شده از زنجیره خروجی جلسه رسیدگی',
+          isLegalDeadline: false,
+          sourceEventId: null,
+          createdAt: now,
+          updatedAt: now,
+          completedAt: null
+        });
+        if (isNextHearing) {
+          casePatch.nextHearingDate = nextIso;
+          casePatch.nextHearingTime = nextTime || '09:30';
+        } else {
+          casePatch.nextSupervisionDate = nextIso;
+        }
+      }
+
+      // 3. Optional Expert Order event + follow-up task
+      if (addExpertOrder) {
+        await addDoc(collectionRef(user.uid, 'events'), {
+          caseId: caseItem.id,
+          type: 'تعیین کارشناس',
+          title: 'صدور قرار ارجاع امر به کارشناس رسمی در جلسه رسیدگی',
+          occurredOn: todayISO(),
+          description: summaryText || 'ثبت خودکار از خروجی جلسه رسیدگی',
+          createdAt: now
+        });
+        const expIso = expertDueJalali ? jalaliToISO(expertDueJalali) : null;
+        await addDoc(collectionRef(user.uid, 'tasks'), {
+          caseId: caseItem.id,
+          title: 'پرداخت دستمزد و پیگیری اجرای قرار کارشناسی',
+          dueDate: expIso || null,
+          priority: 'فوری',
+          status: 'در انتظار',
+          taskType: 'اقدام',
+          assignee: task.assignee || '',
+          sessionTime: '',
+          sessionKind: 'جلسه اول',
+          noticeDate: null,
+          daysAllowed: null,
+          deadlineVerified: false,
+          statutoryBasis: 'ماده ۲۵۹ قانون آیین دادرسی مدنی (مهلت یک‌هفته‌ای پرداخت دستمزد کارشناس)',
+          isLegalDeadline: false,
+          sourceEventId: null,
+          createdAt: now,
+          updatedAt: now,
+          completedAt: null
+        });
+      }
+
+      await updateDoc(documentRef(user.uid, 'cases', caseItem.id), casePatch);
+      await logActivity('ثبت خروجی جلسه رسیدگی', 'case', caseItem.id, caseItem.title);
+      showToast('خروجی جلسه و اقدامات بعدی با موفقیت ثبت شد.');
+      return true;
+    } catch (error) {
+      showToast(`ثبت خروجی جلسه ناموفق بود: ${error.message}`, 'error');
+      return false;
+    }
+  };
+
+  const handleCreateExecutionTask = async ({ caseItem, title, dueDateJalali, moveToExecutionStage }) => {
+    if (!user || !caseItem) return false;
+    const now = new Date().toISOString();
+    const dueIso = dueDateJalali ? jalaliToISO(dueDateJalali) : null;
+    try {
+      await addDoc(collectionRef(user.uid, 'tasks'), {
+        caseId: caseItem.id,
+        title,
+        dueDate: dueIso || null,
+        priority: 'فوری',
+        status: 'در انتظار',
+        taskType: 'اقدام',
+        assignee: '',
+        sessionTime: '',
+        sessionKind: 'جلسه اول',
+        noticeDate: null,
+        daysAllowed: null,
+        deadlineVerified: false,
+        statutoryBasis: 'اقدام اجرایی پس از قطعیت و برد پرونده',
+        isLegalDeadline: false,
+        sourceEventId: null,
+        createdAt: now,
+        updatedAt: now,
+        completedAt: null
+      });
+      const patch = { executionRequestedAt: now, updatedAt: now };
+      if (moveToExecutionStage) {
+        patch.stage = 'اجرای احکام';
+        patch.status = 'در جریان';
+        patch.currentPhase = 'execution';
+      }
+      await updateDoc(documentRef(user.uid, 'cases', caseItem.id), patch);
+      await logActivity('ثبت اقدام صدور اجرائیه', 'case', caseItem.id, caseItem.title);
+      showToast('اقدام صدور اجرائیه در کارتابل ثبت شد.');
+      return true;
+    } catch (error) {
+      showToast(`ثبت اقدام اجرائیه ناموفق بود: ${error.message}`, 'error');
+      return false;
+    }
+  };
+
+  const handleConvertSuccessFee = async ({ caseItem, amount, dueDateJalali, finalJudgmentValue = 0 }) => {
+    if (!user || !caseItem || amount <= 0) return false;
+    const now = new Date().toISOString();
+    const dueIso = dueDateJalali ? jalaliToISO(dueDateJalali) : todayISO();
+    try {
+      const patch = {
+        realizedSuccessFee: amount,
+        successFeeConvertedAt: now,
+        updatedAt: now
+      };
+      if (finalJudgmentValue > 0) patch.successFeeBaseValue = finalJudgmentValue;
+      await updateDoc(documentRef(user.uid, 'cases', caseItem.id), patch);
+      await addDoc(collectionRef(user.uid, 'transactions'), {
+        caseId: caseItem.id,
+        type: 'قسط توافقی / موعد پرداخت',
+        title: 'مطالبه حق‌الوکاله شرط نتیجه (پس از برد پرونده)',
+        amount,
+        occurredOn: todayISO(),
+        dueOn: dueIso || todayISO(),
+        note: 'تبدیل خودکار حق‌الوکاله شرط نتیجه به مطالبه قطعی',
+        createdAt: now
+      });
+      await logActivity('تبدیل شرط نتیجه به مطالبه', 'case', caseItem.id, caseItem.title, money(amount));
+      showToast(`مبلغ ${money(amount)} به‌عنوان مطالبه شرط نتیجه در کاردکس مالی ثبت شد.`);
+      return true;
+    } catch (error) {
+      showToast(`تبدیل شرط نتیجه ناموفق بود: ${error.message}`, 'error');
+      return false;
+    }
+  };
+
+  const handleLinkCases = async (sourceCase, targetCaseId, relation) => {
+    if (!user || !sourceCase || !targetCaseId || sourceCase.id === targetCaseId) return false;
+    const targetCase = cases.find((c) => c.id === targetCaseId);
+    if (!targetCase) return false;
+    const now = new Date().toISOString();
+    try {
+      const mergeLink = (list, cid, rel) => {
+        const clean = (Array.isArray(list) ? list : [])
+          .map((x) => (typeof x === 'string' ? { caseId: x, relation: 'پرونده مرتبط' } : x))
+          .filter((x) => x?.caseId && x.caseId !== cid);
+        return [...clean, { caseId: cid, relation: rel }];
+      };
+
+      const nextSourceLinks = mergeLink(sourceCase.relatedLinks, targetCaseId, relation);
+      const nextTargetLinks = mergeLink(targetCase.relatedLinks, sourceCase.id, relation);
+
+      const batch = writeBatch(db);
+      batch.update(documentRef(user.uid, 'cases', sourceCase.id), { relatedLinks: nextSourceLinks, updatedAt: now });
+      batch.update(documentRef(user.uid, 'cases', targetCase.id), { relatedLinks: nextTargetLinks, updatedAt: now });
+      await batch.commit();
+
+      await logActivity('اتصال پرونده مرتبط', 'case', sourceCase.id, sourceCase.title, `${relation}: ${targetCase.title}`);
+      showToast(`پرونده «${targetCase.title}» با عنوان «${relation}» به زنجیره متصل شد.`);
+      return true;
+    } catch (error) {
+      showToast(`اتصال پرونده ناموفق بود: ${error.message}`, 'error');
+      return false;
+    }
+  };
+
+  const handleUnlinkCases = async (sourceCase, targetCaseId) => {
+    if (!user || !sourceCase || !targetCaseId) return;
+    const targetCase = cases.find((c) => c.id === targetCaseId);
+    const ok = await askConfirm({
+      title: 'قطع اتصال پرونده مرتبط',
+      message: `اتصال دستی بین «${sourceCase.title}» و «${targetCase?.title || 'پرونده مرتبط'}» حذف شود؟`,
+      confirmLabel: 'قطع اتصال',
+      danger: true
+    });
+    if (!ok) return;
+    const now = new Date().toISOString();
+    try {
+      const stripLink = (list, cid) =>
+        (Array.isArray(list) ? list : [])
+          .map((x) => (typeof x === 'string' ? { caseId: x, relation: 'پرونده مرتبط' } : x))
+          .filter((x) => x?.caseId && x.caseId !== cid);
+
+      const batch = writeBatch(db);
+      batch.update(documentRef(user.uid, 'cases', sourceCase.id), {
+        relatedLinks: stripLink(sourceCase.relatedLinks, targetCaseId),
+        updatedAt: now
+      });
+      if (targetCase) {
+        batch.update(documentRef(user.uid, 'cases', targetCase.id), {
+          relatedLinks: stripLink(targetCase.relatedLinks, sourceCase.id),
+          updatedAt: now
+        });
+      }
+      await batch.commit();
+      await logActivity('قطع اتصال پرونده مرتبط', 'case', sourceCase.id, sourceCase.title);
+      showToast('اتصال دستی بین دو پرونده حذف شد.');
+    } catch (error) {
+      showToast(`قطع اتصال ناموفق بود: ${error.message}`, 'error');
     }
   };
 
@@ -1560,7 +1842,7 @@ export default function App() {
         <div className="sidebar-brand sidebar-brand-logo">
           <div className="sidebar-logo-wrap">
             <BrandLogo variant="dark" size="sm" />
-            <small>نسخه ۱.۱ · مدیریت پرونده</small>
+            <small>نسخه ۱.۲ · مدیریت هوشمند پرونده</small>
           </div>
           <IconButton title="بستن منو" onClick={() => setMobileNavOpen(false)}>
             <X size={18} />
@@ -1713,8 +1995,9 @@ export default function App() {
             onNavigate={setActivePage}
             onCreateCase={openCreateCase}
             onOpenAdliranImport={() => openAdliranModal(null)}
+            onSyncAdliranCase={(c) => openAdliranModal(c)}
             onToggleTask={toggleTaskStatus}
-            onQuickAddTask={() => openTaskModal()}
+            onQuickAddTask={(cid) => openTaskModal(cid)}
             archivedCount={archivedCases.length}
           />
         )}
@@ -1738,6 +2021,7 @@ export default function App() {
           <CasesPage
             title="پرونده‌های فعال"
             items={filteredCases}
+            allCases={cases}
             events={events}
             tasks={tasks}
             transactions={transactions}
@@ -1823,6 +2107,7 @@ export default function App() {
           <CasesPage
             title="بایگانی پرونده‌ها"
             items={archivedCases}
+            allCases={cases}
             events={events}
             tasks={tasks}
             transactions={transactions}
@@ -1856,7 +2141,7 @@ export default function App() {
         )}
 
         <footer className="app-footer">
-          <span>توکان وکالت · نسخه ۱.۱ · طراحی و توسعه توسط <strong>سعید وزیری</strong></span>
+          <span>توکان وکالت · نسخه ۱.۲ · طراحی و توسعه توسط <strong>سعید وزیری</strong></span>
           <span>
             <ShieldCheck size={13} /> پردازش PDF کاملاً داخل مرورگر و داده‌ها ایزوله در فضای کاری هر وکیل ذخیره می‌شوند.
           </span>
@@ -2032,7 +2317,12 @@ export default function App() {
         >
           <CaseDetail
             item={selectedCase}
+            allCases={cases}
             tasks={selectedTasks}
+            onOpenCase={(id) => setSelectedCaseId(id)}
+            onOpenLinkModal={(c) => setLinkModalCase(c)}
+            onUnlinkCase={handleUnlinkCases}
+            onOpenWonWorkflow={(c) => setWonWorkflowCase(c)}
             events={selectedEvents}
             transactions={transactions}
             suggestionEvent={suggestionEvent}
@@ -2430,6 +2720,42 @@ export default function App() {
           transactions={transactions}
           onClose={() => setContractModalCase(null)}
           onSaveContract={saveFeeContract}
+        />
+      )}
+
+      {hearingPrompt && (
+        <HearingOutcomeModal
+          open={Boolean(hearingPrompt)}
+          task={hearingPrompt.task}
+          caseItem={hearingPrompt.caseItem}
+          onClose={() => setHearingPrompt(null)}
+          onSaveOutcome={handleSaveHearingOutcome}
+        />
+      )}
+
+      {wonWorkflowCase && (
+        <CaseWonWorkflowModal
+          open={Boolean(wonWorkflowCase)}
+          caseItem={wonWorkflowCase}
+          existingTasks={tasks}
+          onClose={() => setWonWorkflowCase(null)}
+          onCreateExecutionTask={handleCreateExecutionTask}
+          onConvertSuccessFee={handleConvertSuccessFee}
+        />
+      )}
+
+      {linkModalCase && (
+        <LinkCaseModal
+          open={Boolean(linkModalCase)}
+          sourceCase={linkModalCase}
+          allCases={cases}
+          existingLinkedIds={[
+            ...(Array.isArray(linkModalCase.relatedLinks)
+              ? linkModalCase.relatedLinks.map((x) => (typeof x === 'string' ? x : x.caseId))
+              : [])
+          ]}
+          onClose={() => setLinkModalCase(null)}
+          onLinkCase={handleLinkCases}
         />
       )}
 

@@ -238,16 +238,20 @@ export default function FinancePage({
               <div>
                 <small>کل قرارداد حق‌الوکاله</small>
                 <strong>{money(totals.totalContract)}</strong>
-                {(Number(item.appealFee) > 0 || Number(item.executionFee) > 0) && (
-                  <small>بدوی: {money(item.totalFee)} · مراحل بعد: {money((Number(item.appealFee) || 0) + (Number(item.executionFee) || 0))}</small>
+                {(Number(item.appealFee) > 0 || Number(item.executionFee) > 0 || totals.realizedSuccessFee > 0) && (
+                  <small>
+                    بدوی: {money(item.totalFee)}
+                    {(Number(item.appealFee) > 0 || Number(item.executionFee) > 0) && ` · مراحل بعد: ${money((Number(item.appealFee) || 0) + (Number(item.executionFee) || 0))}`}
+                    {totals.realizedSuccessFee > 0 && ` · شرط نتیجه محقق‌شده: ${money(totals.realizedSuccessFee)}`}
+                  </small>
                 )}
               </div>
               <div><small>پیش‌پرداخت توافق‌شده</small><strong>{money(item.advanceFee)}</strong></div>
               <div><small>وصولی کل (با احتساب سوابق)</small><strong className="text-green">{money(totals.received)}</strong></div>
               <div><small>مانده قابل وصول</small><strong className="text-gold">{money(totals.outstanding)}</strong></div>
               <div>
-                <small>شرط نتیجه (جداگانه)</small>
-                <strong>{totals.successFeeInfo.label}</strong>
+                <small>شرط نتیجه {totals.isSuccessFeeConverted ? '(تبدیل‌شده به مطالبه ✓)' : '(جداگانه)'}</small>
+                <strong>{totals.isSuccessFeeConverted ? money(totals.realizedSuccessFee) : totals.successFeeInfo.label}</strong>
                 {totals.successFeeInfo.detail && <small>{totals.successFeeInfo.detail}</small>}
               </div>
               <div>

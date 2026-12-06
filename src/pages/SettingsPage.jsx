@@ -252,7 +252,7 @@ export default function SettingsPage({
           <BrandLogo variant="dark" size="md" className="logo-for-dark" />
           <div className="about-system-copy">
             <strong>سامانه هوشمند مدیریت دفتر وکالت توکان وکالت</strong>
-            <p>نسخه ۱.۱ · طراحی‌شده ویژه مدیریت پرونده‌های قضایی، همگام‌سازی عدلیران، تقویم شمسی و کاردکس مالی</p>
+            <p>نسخه ۱.۲ · رادار پرونده‌های راکد، زنجیره کارهای هوشمند، پیوند پرونده‌ها، همگام‌سازی عدلیران و کاردکس مالی</p>
           </div>
         </div>
         <div className="about-system-credit">

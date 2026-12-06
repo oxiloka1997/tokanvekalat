@@ -65,14 +65,27 @@ export default function AdliranImportModal({
   const matchedExistingCase = useMemo(() => {
     if (targetCase) return targetCase;
     if (!parsed?.caseNumber) return null;
-    return (
-      existingCases.find(
-        (c) =>
-          !c.deletedAt &&
-          (c.uniqueCaseNumber === parsed.caseNumber || c.caseNumber === parsed.caseNumber)
-      ) || null
+    const sameCodeCases = existingCases.filter(
+      (c) =>
+        !c.deletedAt &&
+        (c.uniqueCaseNumber === parsed.caseNumber || c.caseNumber === parsed.caseNumber)
     );
+    if (!sameCodeCases.length) return null;
+    // Prefer exact same subRow if available
+    if (parsed.subRow) {
+      const exactSub = sameCodeCases.find((c) => String(c.subRow || '') === String(parsed.subRow));
+      if (exactSub) return exactSub;
+    }
+    return sameCodeCases[0];
   }, [existingCases, parsed, targetCase]);
+
+  const isNewSubRowForSameCode = Boolean(
+    matchedExistingCase &&
+    !targetCase &&
+    parsed?.subRow &&
+    matchedExistingCase.subRow &&
+    String(parsed.subRow) !== String(matchedExistingCase.subRow)
+  );
 
   const existingEventMatcher = useMemo(() => {
     if (!matchedExistingCase) return { keys: new Set(), seqDates: new Set(), descriptions: new Set() };
@@ -216,14 +229,19 @@ export default function AdliranImportModal({
       setParseError('ساختار گزارش روند پرونده عدلیران در فایل/متن شناسایی نشد. مطمئن شو فایل PDF خروجی سامانه اطلاع‌رسانی پرونده است.');
       return;
     }
-    const existing =
-      targetCase ||
-      existingCases.find(
-        (c) =>
-          !c.deletedAt &&
-          result.caseNumber &&
-          (c.uniqueCaseNumber === result.caseNumber || c.caseNumber === result.caseNumber)
-      );
+    const sameCodeList = existingCases.filter(
+      (c) =>
+        !c.deletedAt &&
+        result.caseNumber &&
+        (c.uniqueCaseNumber === result.caseNumber || c.caseNumber === result.caseNumber)
+    );
+    const exactSubMatch = result.subRow
+      ? sameCodeList.find((c) => String(c.subRow || '') === String(result.subRow))
+      : null;
+    const existing = targetCase || exactSubMatch || sameCodeList[0] || null;
+    const detectedNewSubRow = Boolean(
+      !targetCase && existing && result.subRow && existing.subRow && String(result.subRow) !== String(existing.subRow)
+    );
 
     const initClients = existing?.clientName
       ? splitPartyNames(existing.clients?.length ? existing.clients : existing.clientName)
@@ -263,7 +281,7 @@ export default function AdliranImportModal({
       archiveNumber: result.archiveNumber || existing?.archiveNumber || '',
       subRow: result.subRow || existing?.subRow || '',
       currentPhase: normalizePhaseId(result.detectedPhase, category),
-      syncMode: existing ? 'update' : 'create',
+      syncMode: existing && !detectedNewSubRow ? 'update' : 'create',
       importScope: result.events.length > 25 ? 'milestones' : 'all',
       createNextTask: Boolean(result.nextSupervisionJalali || result.nextHearingJalali)
     });
@@ -581,7 +599,11 @@ export default function AdliranImportModal({
               <div className="adliran-sync-head">
                 <RefreshCw size={16} />
                 <div>
-                  <strong>پرونده در سامانه موجود است: «{matchedExistingCase.title}»</strong>
+                  <strong>
+                    {isNewSubRowForSameCode
+                      ? `ردیف فرعی جدید (${toPersianDigits(parsed.subRow)}) برای کلاسه مشترک «${matchedExistingCase.title}» (ردیف ${toPersianDigits(matchedExistingCase.subRow)}) شناسایی شد`
+                      : `پرونده در سامانه موجود است: «${matchedExistingCase.title}»`}
+                  </strong>
                   {form.syncMode === 'update' && (
                     <small className="adliran-diff-summary">
                       {selectedEvents.length > 0
@@ -609,7 +631,11 @@ export default function AdliranImportModal({
                       checked={form.syncMode === 'create'}
                       onChange={() => setForm({ ...form, syncMode: 'create' })}
                     />
-                    <span>ثبت به‌عنوان پرونده جدید جداگانه</span>
+                    <span>
+                      {isNewSubRowForSameCode
+                        ? `ثبت به‌عنوان ردیف فرعی جدید (ردیف ${toPersianDigits(parsed.subRow)}) در زنجیره همین کلاسه ۱۶ رقمی`
+                        : 'ثبت به‌عنوان پرونده جدید (متصل خودکار در زنجیره کلاسه ۱۶ رقمی)'}
+                    </span>
                   </label>
                 )}
               </div>

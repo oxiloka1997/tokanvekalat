@@ -1,21 +1,26 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Archive, Check, CheckSquare, ClipboardList, FilePlus2, FileSignature, FileText,
-  History, Pencil, Plus, Square, Trash2, Wallet, X, Sparkles, Copy, FileUp
+  Archive, ArrowLeft, Check, CheckSquare, ClipboardList, FilePlus2, FileSignature, FileText,
+  GitBranch, History, Link2, Pencil, Plus, Square, Trash2, Trophy, Unlink, Wallet, X, Sparkles, Copy, FileUp
 } from 'lucide-react';
 import { formatDate, toPersianDigits } from '../dateUtils';
 import { CASE_STAGES, DEFAULT_CHECKLIST_TEMPLATES } from '../legalSuggestions';
-import { financeTotals, money, splitPartyNames, TRANSACTION_TYPES } from '../utils/helpers';
+import { financeTotals, getRelatedCaseChain, money, splitPartyNames, TRANSACTION_TYPES } from '../utils/helpers';
 import { EmptyState, IconButton, StatusPill } from './UI';
 import CaseJourneyAxis from './CaseJourneyAxis';
 import TaskRow from './TaskRow';
 
 export default function CaseDetail({
   item,
+  allCases = [],
   tasks,
   events,
   transactions = [],
   suggestionEvent,
+  onOpenCase,
+  onOpenLinkModal,
+  onUnlinkCase,
+  onOpenWonWorkflow,
   onAddEvent,
   onAddTask,
   onEditTask,
@@ -46,6 +51,11 @@ export default function CaseDetail({
 
   const openTasks = tasks.filter((t) => t.status !== 'انجام‌شده');
   const fin = financeTotals(item, transactions);
+  const chain = useMemo(() => getRelatedCaseChain(item, allCases), [item, allCases]);
+  const showWonActionBanner =
+    item.status === 'مختومه' &&
+    item.outcome === 'برد' &&
+    (!item.executionRequestedAt || (fin.successFeeInfo.hasSuccessFee && !fin.isSuccessFeeConverted));
   const caseTx = transactions
     .filter((tx) => tx.caseId === item.id)
     .sort((a, b) => (b.occurredOn || '').localeCompare(a.occurredOn || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -125,6 +135,93 @@ export default function CaseDetail({
     <div className="case-detail">
       {/* Graphical Judicial Journey Axis */}
       <CaseJourneyAxis item={item} events={events} tasks={tasks} onPhaseChange={onPhaseChange} />
+
+      {/* v1.2 Closed-Won Quick Action Strip */}
+      {showWonActionBanner && (
+        <div className="won-workflow-strip">
+          <div className="won-strip-copy">
+            <Trophy size={17} />
+            <div>
+              <strong>این پرونده با برد مختومه شده است</strong>
+              <small>می‌توانی با یک کلیک اقدام «صدور اجرائیه» ثبت کنی یا «حق‌الوکاله شرط نتیجه» را به مطالبه در کاردکس تبدیل نمایی.</small>
+            </div>
+          </div>
+          <button type="button" className="button button-gold button-small" onClick={() => onOpenWonWorkflow?.(item)}>
+            <Sparkles size={14} /> اقدامات پس از برد
+          </button>
+        </div>
+      )}
+
+      {/* v1.2 Related Cases Chain (بدوی ← تجدیدنظر ← اجرا / نیابت / طاری) */}
+      <section className={`related-chain-card ${chain.linkedOnly.length > 0 ? 'has-links' : ''}`}>
+        <div className="related-chain-head">
+          <div className="related-chain-title">
+            <GitBranch size={15} />
+            <strong>زنجیره پرونده‌های مرتبط (بدوی ← تجدیدنظر ← اجرا)</strong>
+            {chain.linkedOnly.length > 0 && (
+              <StatusPill tone="blue">{toPersianDigits(chain.fullChain.length)} پرونده در زنجیره</StatusPill>
+            )}
+            {chain.autoCount > 0 && (
+              <StatusPill tone="gold">شناسه ۱۶ رقمی مشترک</StatusPill>
+            )}
+          </div>
+          <button
+            type="button"
+            className="button button-outline button-small"
+            onClick={() => onOpenLinkModal?.(item)}
+          >
+            <Link2 size={13} /> اتصال پرونده مرتبط
+          </button>
+        </div>
+
+        {chain.linkedOnly.length > 0 ? (
+          <div className="related-chain-nodes">
+            {chain.fullChain.map((node, idx) => (
+              <React.Fragment key={node.caseItem.id}>
+                {idx > 0 && <ArrowLeft size={15} className="chain-arrow" />}
+                <div className={`chain-node-pill ${node.isCurrent ? 'is-current' : ''}`}>
+                  <button
+                    type="button"
+                    className="chain-node-btn"
+                    onClick={() => !node.isCurrent && onOpenCase?.(node.caseItem.id)}
+                    disabled={node.isCurrent}
+                    title={node.isCurrent ? 'پرونده فعلی' : `باز کردن پرونده «${node.caseItem.title}»`}
+                  >
+                    <div className="chain-node-top">
+                      <StatusPill tone={node.isCurrent ? 'gold' : 'blue'}>{node.caseItem.stage || 'بدوی'}</StatusPill>
+                      {node.caseItem.subRow && (
+                        <span className="chain-subrow">ردیف {toPersianDigits(node.caseItem.subRow)}</span>
+                      )}
+                      {node.autoLinked && !node.isCurrent && (
+                        <span className="chain-auto-tag">کلاسه مشترک</span>
+                      )}
+                    </div>
+                    <strong>{node.caseItem.title}</strong>
+                    <small>
+                      {node.isCurrent ? 'پرونده فعلی' : node.relation}
+                      {node.caseItem.branch ? ` · ${node.caseItem.branch}` : ''}
+                    </small>
+                  </button>
+                  {!node.isCurrent && node.manualLinked && (
+                    <button
+                      type="button"
+                      className="chain-unlink-btn"
+                      title="قطع اتصال دستی این پرونده"
+                      onClick={() => onUnlinkCase?.(item, node.caseItem.id)}
+                    >
+                      <Unlink size={12} />
+                    </button>
+                  )}
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        ) : (
+          <small className="muted">
+            پرونده‌های دارای شناسه ۱۶ رقمی یکسان (با ردیف فرعی جدید) خودکار اینجا نمایش داده می‌شوند؛ همچنین می‌توانی پرونده اجرا یا دعوای طاری را دستی وصل کنی.
+          </small>
+        )}
+      </section>
 
       {/* Legal Stage Stepper */}
       <div className="stage-stepper" role="group" aria-label="مرحله دادرسی">
@@ -468,8 +565,8 @@ export default function CaseDetail({
             <div><small>وصولی کل</small><strong className="text-green">{money(fin.received)}</strong></div>
             <div><small>مانده مطالبات</small><strong className="text-gold">{money(fin.outstanding)}</strong></div>
             <div>
-              <small>شرط نتیجه</small>
-              <strong>{fin.successFeeInfo.label}</strong>
+              <small>شرط نتیجه {fin.isSuccessFeeConverted ? '· تبدیل‌شده به مطالبه ✓' : ''}</small>
+              <strong>{fin.isSuccessFeeConverted ? money(fin.realizedSuccessFee) : fin.successFeeInfo.label}</strong>
               {fin.successFeeInfo.detail && <small>{fin.successFeeInfo.detail}</small>}
             </div>
             <div><small>اقساط زمان‌بندی‌شده</small><strong>{money(fin.installments)}</strong></div>

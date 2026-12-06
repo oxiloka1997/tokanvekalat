@@ -1,17 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Archive, ChevronLeft, Download, FileUp, FolderOpen, LayoutGrid, List,
+  Archive, ChevronLeft, Download, FileUp, FolderOpen, GitBranch, LayoutGrid, List,
   Pencil, Plus, Search, Trash2, Layers
 } from 'lucide-react';
 import { toPersianDigits } from '../dateUtils';
 import { CASE_STAGES } from '../legalSuggestions';
 import { getCasePhases, inferCasePhase } from '../utils/adliranParser';
-import { CATEGORIES, CASE_STATUSES, exportCasesCSV, financeTotals, money, summarizeParties } from '../utils/helpers';
+import { CATEGORIES, CASE_STATUSES, exportCasesCSV, financeTotals, getRelatedCaseChain, money, summarizeParties } from '../utils/helpers';
 import { EmptyState, IconButton, StatusPill } from '../components/UI';
 
 export default function CasesPage({
   title,
   items,
+  allCases,
   events = [],
   tasks = [],
   transactions = [],
@@ -35,6 +36,16 @@ export default function CasesPage({
 }) {
   const [dragId, setDragId] = useState(null);
   const [sortBy, setSortBy] = useState('updated');
+
+  const chainCountById = useMemo(() => {
+    const pool = allCases || items;
+    const map = new Map();
+    for (const c of items) {
+      const ch = getRelatedCaseChain(c, pool);
+      if (ch.linkedOnly.length > 0) map.set(c.id, ch.fullChain.length);
+    }
+    return map;
+  }, [items, allCases]);
 
   const phaseByCaseId = useMemo(() => {
     const map = new Map();
@@ -77,12 +88,20 @@ export default function CasesPage({
           {sortedItems.map((item) => {
             const fin = financeTotals(item, transactions);
             const ph = phaseByCaseId.get(item.id) || getCasePhases(item.category)[0];
+            const chainLen = chainCountById.get(item.id) || 0;
             return (
               <tr key={item.id}>
                 <td>
-                  <button type="button" className="case-table-title" onClick={() => onOpen(item.id)}>
-                    {item.title}
-                  </button>
+                  <div className="case-title-with-chain">
+                    <button type="button" className="case-table-title" onClick={() => onOpen(item.id)}>
+                      {item.title}
+                    </button>
+                    {chainLen > 1 && (
+                      <span className="chain-badge-mini" title="عضو زنجیره پرونده‌های مرتبط">
+                        <GitBranch size={11} /> زنجیره ({toPersianDigits(chainLen)})
+                      </span>
+                    )}
+                  </div>
                   <span className="table-subline">
                     {summarizeParties(item.clientName, 2)} ({item.clientRole || '—'}) · مقابل: {summarizeParties(item.opponentName, 2)}
                   </span>
@@ -167,6 +186,7 @@ export default function CasesPage({
       {sortedItems.map((item) => {
         const fin = financeTotals(item, transactions);
         const ph = phaseByCaseId.get(item.id) || getCasePhases(item.category)[0];
+        const chainLen = chainCountById.get(item.id) || 0;
         return (
           <article className="case-grid-card" key={item.id}>
             <div className="case-grid-head">
@@ -175,6 +195,11 @@ export default function CasesPage({
                 <span className="phase-badge" style={{ background: `${ph.color}1c`, color: ph.color }}>
                   {ph.short}
                 </span>
+                {chainLen > 1 && (
+                  <span className="chain-badge-mini">
+                    <GitBranch size={10} /> {toPersianDigits(chainLen)}
+                  </span>
+                )}
               </div>
               <StatusPill tone={item.status === 'مختومه' ? 'green' : 'neutral'} dot>
                 {item.status}

@@ -7,6 +7,15 @@ export const PRIORITIES = ['عادی', 'مهم', 'فوری'];
 export const TASK_STATUSES = ['در انتظار', 'در حال انجام', 'انجام‌شده'];
 export const TASK_TYPES = ['اقدام', 'جلسه', 'مهلت قانونی', 'پیگیری اداری'];
 export const TRANSACTION_TYPES = ['دریافت حق‌الوکاله', 'هزینه پرداختی وکیل', 'قسط توافقی / موعد پرداخت', 'تسویه با وکیل همکار'];
+export const RELATION_TYPES = [
+  'تجدیدنظر / اعتراض',
+  'اجرای احکام / اجرای ثبت',
+  'نیابت قضایی',
+  'دعوای طاری / تقابل',
+  'تأمین خواسته / دستور موقت',
+  'فرجام / اعاده دادرسی',
+  'پرونده مرتبط'
+];
 
 export const EMPTY_CASE = {
   title: '', caseNumber: '', archiveNumber: '', uniqueCaseNumber: '',
@@ -17,8 +26,9 @@ export const EMPTY_CASE = {
   notes: '', tags: '',
   totalFee: '0', paidFee: '0', advanceFee: '0',
   successFee: '0', successFeeType: 'fixed', successFeePercent: '', successFeeBaseValue: '0',
+  realizedSuccessFee: 0, successFeeConvertedAt: null,
   appealFee: '0', executionFee: '0', courtCosts: '0', taxRate: '',
-  checklist: []
+  checklist: [], relatedLinks: []
 };
 
 export const EMPTY_TRANSACTION = {
@@ -213,6 +223,8 @@ export function financeTotals(item, transactions = []) {
       outstanding: 0,
       percentPaid: 0,
       hasContract: false,
+      realizedSuccessFee: 0,
+      isSuccessFeeConverted: false,
       successFeeInfo: formatSuccessFee(null),
       receiptRows: [],
       expenseRows: [],
@@ -229,7 +241,9 @@ export function financeTotals(item, transactions = []) {
   const baseFee = Math.max(0, Number(item.totalFee) || 0);
   const appealFee = Math.max(0, Number(item.appealFee) || 0);
   const executionFee = Math.max(0, Number(item.executionFee) || 0);
-  const totalContract = baseFee + appealFee + executionFee;
+  const realizedSuccessFee = Math.max(0, Number(item.realizedSuccessFee) || 0);
+  const isSuccessFeeConverted = Boolean(item.successFeeConvertedAt || realizedSuccessFee > 0);
+  const totalContract = baseFee + appealFee + executionFee + realizedSuccessFee;
 
   const received = Math.max(0, Number(item.paidFee) || 0) + receiptRows.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
   const expenses = Math.max(0, Number(item.courtCosts) || 0) + expenseRows.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
@@ -263,6 +277,8 @@ export function financeTotals(item, transactions = []) {
     outstanding,
     percentPaid,
     hasContract,
+    realizedSuccessFee,
+    isSuccessFeeConverted,
     successFeeInfo,
     receiptRows,
     expenseRows,
@@ -285,7 +301,8 @@ export function makeLegacyCase(record) {
     coCounselName: '', coCounselSharePercent: null, coCounselShareAmount: 0,
     stage: 'بدوی',
     advanceFee: 0, successFee: 0, successFeeType: 'fixed', successFeePercent: null, successFeeBaseValue: 0, appealFee: 0, executionFee: 0,
-    courtCosts: 0, taxRate: '', tags: '', checklist: [],
+    realizedSuccessFee: 0, successFeeConvertedAt: null,
+    courtCosts: 0, taxRate: '', tags: '', checklist: [], relatedLinks: [],
     notes: record.notes || '', totalFee: Number(record.totalFee) || 0,
     paidFee: Number(record.paidFee) || 0, archivedAt: null, deletedAt: null,
     createdAt: now, updatedAt: now, legacyId: record.id || ''
@@ -358,4 +375,204 @@ export function summarizeParties(value, maxVisible = 2) {
   if (!list.length) return 'ثبت نشده';
   if (list.length <= maxVisible) return list.join('، ');
   return `${list.slice(0, maxVisible).join('، ')} و ${toPersianDigits(list.length - maxVisible)} نفر دیگر`;
+}
+
+
+// ============================================================
+// Version 1.2 — Stale Case Radar & Related Case Chain Helpers
+// ============================================================
+
+export function normalizeCaseCode(item) {
+  const raw = item?.uniqueCaseNumber || item?.caseNumber || '';
+  const digits = toEnglishDigits(raw).replace(/\D/g, '');
+  return digits.length >= 14 ? digits : '';
+}
+
+/**
+ * Identifies in-progress cases with NO new event for >= thresholdDays (default 45)
+ * AND no upcoming hearing, supervision date, or open future task.
+ */
+export function detectStaleCases(cases = [], events = [], tasks = [], thresholdDays = 45) {
+  const eventsByCase = new Map();
+  for (const ev of events) {
+    if (!ev?.caseId) continue;
+    if (!eventsByCase.has(ev.caseId)) eventsByCase.set(ev.caseId, []);
+    eventsByCase.get(ev.caseId).push(ev);
+  }
+
+  const tasksByCase = new Map();
+  for (const tk of tasks) {
+    if (!tk?.caseId || tk.status === 'انجام‌شده') continue;
+    if (!tasksByCase.has(tk.caseId)) tasksByCase.set(tk.caseId, []);
+    tasksByCase.get(tk.caseId).push(tk);
+  }
+
+  const results = [];
+  for (const c of cases) {
+    if (!c || c.deletedAt || c.archivedAt) continue;
+    if (c.status === 'مختومه' || c.stage === 'مختومه') continue;
+
+    // Exclude if a future hearing or supervision date is already set on the case
+    const futureHearing = c.nextHearingDate && (daysUntil(c.nextHearingDate) ?? -1) >= 0;
+    const futureSupervision = c.nextSupervisionDate && (daysUntil(c.nextSupervisionDate) ?? -1) >= 0;
+    if (futureHearing || futureSupervision) continue;
+
+    // Exclude if there is any open task scheduled for today or future
+    const openTasks = tasksByCase.get(c.id) || [];
+    const hasFutureTask = openTasks.some((t) => t.dueDate && (daysUntil(t.dueDate) ?? -1) >= 0);
+    if (hasFutureTask) continue;
+
+    // Find the most recent judicial event date
+    const cEvents = (eventsByCase.get(c.id) || [])
+      .filter((e) => e.occurredOn || e.createdAt)
+      .sort((a, b) =>
+        (b.occurredOn || b.createdAt?.slice(0, 10) || '').localeCompare(
+          a.occurredOn || a.createdAt?.slice(0, 10) || ''
+        )
+      );
+
+    const latestEvent = cEvents[0] || null;
+    const lastActivityIso =
+      latestEvent?.occurredOn ||
+      latestEvent?.createdAt?.slice(0, 10) ||
+      c.registeredIso ||
+      c.createdAt?.slice(0, 10) ||
+      '';
+
+    if (!lastActivityIso) continue;
+    const delta = daysUntil(lastActivityIso);
+    if (delta === null) continue;
+    const inactiveDays = Math.max(0, -delta);
+
+    if (inactiveDays >= thresholdDays) {
+      results.push({
+        caseItem: c,
+        inactiveDays,
+        lastEventIso: lastActivityIso,
+        lastEventTitle: latestEvent?.title || 'هنوز رویدادی ثبت نشده است',
+        lastEventType: latestEvent?.type || 'ثبت اولیه',
+        eventCount: cEvents.length,
+        overdueTaskCount: openTasks.filter((t) => t.dueDate && (daysUntil(t.dueDate) ?? 0) < 0).length
+      });
+    }
+  }
+
+  return results.sort((a, b) => b.inactiveDays - a.inactiveDays);
+}
+
+const CHAIN_STAGE_ORDER = {
+  'بدوی': 1,
+  'تجدیدنظر': 2,
+  'فرجام': 3,
+  'اعاده دادرسی': 4,
+  'اجرای احکام': 5,
+  'اجرای ثبت': 5,
+  'مختومه': 6
+};
+
+/**
+ * Builds the complete judicial chain (بدوی ← تجدیدنظر ← اجرا / نیابت / طاری) for a case:
+ * - Auto-links cases sharing the same 16-digit judicial case code (different subRow / stage).
+ * - Merges bidirectional manual links stored in `relatedLinks`.
+ */
+export function getRelatedCaseChain(targetCase, allCases = []) {
+  if (!targetCase) {
+    return { fullChain: [], linkedOnly: [], autoCount: 0, manualCount: 0, sharedCode: '' };
+  }
+
+  const visibleCases = allCases.filter((c) => c && !c.deletedAt);
+  const byId = new Map(visibleCases.map((c) => [c.id, c]));
+  const sharedCode = normalizeCaseCode(targetCase);
+  const linkMap = new Map();
+
+  // 1. Auto-linked by shared 16-digit case number (e.g., same kelaaseh with subRow 1, 2, 3, 4)
+  if (sharedCode) {
+    for (const c of visibleCases) {
+      if (c.id === targetCase.id) continue;
+      if (normalizeCaseCode(c) === sharedCode) {
+        linkMap.set(c.id, {
+          caseItem: c,
+          autoLinked: true,
+          manualLinked: false,
+          relation: c.subRow
+            ? `ردیف فرعی ${toPersianDigits(c.subRow)}`
+            : c.stage || 'کلاسه ۱۶ رقمی مشترک'
+        });
+      }
+    }
+  }
+
+  // 2. Manual links from targetCase.relatedLinks
+  for (const rawLink of Array.isArray(targetCase.relatedLinks) ? targetCase.relatedLinks : []) {
+    const cid = typeof rawLink === 'string' ? rawLink : rawLink?.caseId;
+    const rel = (typeof rawLink === 'object' && rawLink?.relation) || 'پرونده مرتبط';
+    if (!cid || cid === targetCase.id || !byId.has(cid)) continue;
+    const existing = linkMap.get(cid);
+    if (existing) {
+      existing.manualLinked = true;
+      existing.relation = rel;
+    } else {
+      linkMap.set(cid, {
+        caseItem: byId.get(cid),
+        autoLinked: false,
+        manualLinked: true,
+        relation: rel
+      });
+    }
+  }
+
+  // 3. Reverse manual links (if another case links to targetCase)
+  for (const other of visibleCases) {
+    if (other.id === targetCase.id || !Array.isArray(other.relatedLinks)) continue;
+    const found = other.relatedLinks.find(
+      (rl) => (typeof rl === 'string' ? rl : rl?.caseId) === targetCase.id
+    );
+    if (!found) continue;
+    const rel = (typeof found === 'object' && found?.relation) || 'پرونده مرتبط';
+    const existing = linkMap.get(other.id);
+    if (existing) {
+      existing.manualLinked = true;
+    } else {
+      linkMap.set(other.id, {
+        caseItem: other,
+        autoLinked: false,
+        manualLinked: true,
+        relation: rel
+      });
+    }
+  }
+
+  const linkedOnly = [...linkMap.values()];
+  const sortNode = (a, b) => {
+    const stA = CHAIN_STAGE_ORDER[a.caseItem.stage || 'بدوی'] ?? 3;
+    const stB = CHAIN_STAGE_ORDER[b.caseItem.stage || 'بدوی'] ?? 3;
+    if (stA !== stB) return stA - stB;
+    const subA = Number(toEnglishDigits(a.caseItem.subRow || '')) || 0;
+    const subB = Number(toEnglishDigits(b.caseItem.subRow || '')) || 0;
+    if (subA !== subB) return subA - subB;
+    return (a.caseItem.createdAt || '').localeCompare(b.caseItem.createdAt || '');
+  };
+
+  linkedOnly.sort(sortNode);
+
+  const fullChain = [
+    {
+      caseItem: targetCase,
+      isCurrent: true,
+      autoLinked: Boolean(sharedCode && linkedOnly.some((x) => x.autoLinked)),
+      manualLinked: false,
+      relation: targetCase.subRow
+        ? `ردیف فرعی ${toPersianDigits(targetCase.subRow)}`
+        : targetCase.stage || 'بدوی'
+    },
+    ...linkedOnly.map((x) => ({ ...x, isCurrent: false }))
+  ].sort(sortNode);
+
+  return {
+    fullChain,
+    linkedOnly,
+    autoCount: linkedOnly.filter((x) => x.autoLinked).length,
+    manualCount: linkedOnly.filter((x) => x.manualLinked).length,
+    sharedCode
+  };
 }

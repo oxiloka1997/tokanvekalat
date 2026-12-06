@@ -7,7 +7,7 @@ import {
 } from '../dateUtils';
 import { CASE_STAGES } from '../legalSuggestions';
 import { CASE_PHASES, inferCasePhase } from '../utils/adliranParser';
-import { financeTotals, moneyShort } from '../utils/helpers';
+import { detectStaleCases, financeTotals, moneyShort } from '../utils/helpers';
 import {
   CategoryFinanceChart, CourtWorkloadChart, DonutChart,
   MonthlyTrendChart, PhasePipelineChart, StageFunnelChart
@@ -26,6 +26,7 @@ export default function AnalyticsPage({
   const [phaseFilter, setPhaseFilter] = useState('همه');
 
   const activeCases = useMemo(() => cases.filter((c) => !c.deletedAt && !c.archivedAt), [cases]);
+  const staleCasesCount = useMemo(() => detectStaleCases(activeCases, events, tasks, 45).length, [activeCases, events, tasks]);
 
   // Compute phase for every active case
   const enrichedCases = useMemo(() => {
@@ -340,6 +341,13 @@ export default function AnalyticsPage({
           </div>
           {enrichedCases.length ? (
             <div className="risk-list">
+              <div className="risk-row">
+                <Activity size={16} style={{ color: '#be4b46' }} />
+                <div>
+                  <strong>پرونده‌های راکد (بالای ۴۵ روز بدون رویداد)</strong>
+                  <small>{toPersianDigits(staleCasesCount)} پرونده در جریان بدون رویداد جدید و بدون وقت آینده</small>
+                </div>
+              </div>
               <div className="risk-row">
                 <AlertCircle size={16} className="text-gold" />
                 <div>

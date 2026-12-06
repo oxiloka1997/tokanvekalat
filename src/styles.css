@@ -2721,3 +2721,438 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   background: rgba(196, 154, 76, 0.16);
   color: #f5d896;
 }
+
+
+/* ============================================================
+   Version 1.2.0 — Stale Case Radar, Workflow Prompts &
+   Related Cases Chain (بدوی ← تجدیدنظر ← اجرا)
+   ============================================================ */
+
+/* Stale Case Radar */
+.stale-radar-panel.has-stale {
+  border-color: rgba(190, 75, 70, 0.35);
+  background: linear-gradient(135deg, #fff9f8 0%, var(--paper) 60%);
+}
+.stale-radar-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.stale-radar-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.stale-radar-ico.is-alert {
+  background: #fdeceb;
+  color: var(--red);
+  box-shadow: 0 0 0 4px rgba(190, 75, 70, 0.12);
+}
+.stale-radar-ico.is-ok {
+  background: #eaf6f0;
+  color: var(--green);
+}
+.stale-radar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.stale-case-card {
+  background: var(--paper);
+  border: 1px solid #f0d0ce;
+  border-right: 3.5px solid var(--red);
+  border-radius: 12px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: 0.15s ease;
+}
+.stale-case-card:hover {
+  border-color: var(--gold);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+.stale-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stale-days-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #a5312c;
+  background: #fdeceb;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.stale-card-title {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: right;
+  color: var(--navy);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.65;
+}
+.stale-card-title:hover { color: var(--gold); }
+.stale-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.stale-card-meta b { color: var(--ink); }
+.stale-last-ev {
+  font-size: 9.5px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  padding: 6px 8px;
+  border-radius: 7px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stale-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.stale-card-actions .text-icon { margin-right: auto; }
+.stale-expand-row { text-align: center; margin-top: 12px; }
+.stale-healthy-strip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #eff8f3;
+  border: 1px solid #cde6d8;
+  color: #1f6448;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Related Cases Chain (CaseDetail & CasesPage) */
+.related-chain-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 13px 15px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.related-chain-card.has-links {
+  border-color: rgba(52, 104, 155, 0.32);
+  background: linear-gradient(135deg, #f4f8fc, var(--surface-soft));
+}
+.related-chain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.related-chain-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--navy);
+  font-size: 12px;
+}
+.related-chain-title svg { color: var(--blue); }
+.related-chain-nodes {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.chain-arrow {
+  align-self: center;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.chain-node-pill {
+  position: relative;
+  min-width: 195px;
+  max-width: 245px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  display: flex;
+  align-items: stretch;
+  transition: 0.15s ease;
+}
+.chain-node-pill:not(.is-current):hover {
+  border-color: var(--gold);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+.chain-node-pill.is-current {
+  border-color: var(--gold);
+  background: #fffdf7;
+  box-shadow: 0 0 0 2px rgba(196, 154, 76, 0.18);
+}
+.chain-node-btn {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 9px 11px;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chain-node-btn:disabled { opacity: 1; cursor: default; }
+.chain-node-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.chain-subrow {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.chain-auto-tag {
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--gold-soft);
+  color: #8a6219;
+}
+.chain-node-btn strong {
+  font-size: 11px;
+  color: var(--navy);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-node-btn small {
+  font-size: 9.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-unlink-btn {
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px 0 0 10px;
+}
+.chain-unlink-btn:hover { color: var(--red); background: #fff0ef; }
+
+.case-title-with-chain {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.chain-badge-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 12px;
+  background: #eaf3fc;
+  color: var(--blue);
+  border: 1px solid #c9dff5;
+  white-space: nowrap;
+}
+
+/* Won Workflow Strip inside CaseDetail */
+.won-workflow-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+  border-radius: 13px;
+  margin-bottom: 14px;
+  background: linear-gradient(125deg, #fdf6e3, #fffdf8);
+  border: 1.5px solid #e2bc6b;
+}
+.won-strip-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #7c5815;
+}
+.won-strip-copy svg { color: var(--gold); flex-shrink: 0; }
+.won-strip-copy strong { display: block; font-size: 12px; color: var(--navy); }
+.won-strip-copy small { font-size: 10px; color: var(--muted); }
+
+/* Workflow Prompts Modals (HearingOutcomeModal, CaseWonWorkflowModal, LinkCaseModal) */
+.workflow-form { display: flex; flex-direction: column; gap: 14px; }
+.workflow-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #edf3fa, var(--surface-soft));
+  border: 1px solid #cfe0f2;
+}
+.workflow-hero-gold {
+  background: linear-gradient(135deg, #fbf2dc, #fffdf7);
+  border-color: #e6c67e;
+}
+.workflow-hero-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--navy);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.workflow-hero-ico-gold { background: var(--gold); color: #111d2e; }
+.workflow-hero strong { display: block; font-size: 13px; color: var(--navy); margin-bottom: 2px; }
+.workflow-hero small { font-size: 10.5px; color: var(--muted); }
+
+.workflow-card {
+  padding: 14px 15px;
+  border-radius: 13px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.workflow-card.is-active {
+  border-color: rgba(196, 154, 76, 0.55);
+  background: var(--paper);
+}
+.workflow-card-done {
+  border-color: #b7e2ce;
+  background: #eff9f4;
+}
+.workflow-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.workflow-card-head strong, .workflow-toggle-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--navy);
+}
+.workflow-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.workflow-done-note {
+  margin: 0;
+  font-size: 11px;
+  color: #1f6448;
+  font-weight: 600;
+}
+.quick-chips-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.contract-addon-chip.is-selected-chip {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+
+/* LinkCaseModal Candidates */
+.link-candidate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.link-candidate-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  text-align: right;
+  transition: 0.14s ease;
+}
+.link-candidate-row:hover { border-color: var(--gold); }
+.link-candidate-row.is-selected {
+  border-color: var(--green);
+  background: #effaf4;
+}
+.link-cand-main { min-width: 0; flex: 1; }
+.link-cand-main strong { display: block; font-size: 12px; color: var(--navy); margin-bottom: 2px; }
+.link-cand-main small { display: block; font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-cand-badges { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+/* Dark Theme Overrides for v1.2.0 */
+.theme-dark .stale-radar-panel.has-stale {
+  background: linear-gradient(135deg, rgba(190, 75, 70, 0.12) 0%, var(--paper) 65%);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+.theme-dark .stale-radar-ico.is-alert { background: rgba(190, 75, 70, 0.22); color: #fca5a5; }
+.theme-dark .stale-radar-ico.is-ok { background: rgba(45, 125, 95, 0.2); color: #84dbb7; }
+.theme-dark .stale-case-card { border-color: rgba(248, 113, 113, 0.35); border-right-color: #ef4444; }
+.theme-dark .stale-days-badge { background: rgba(220, 38, 38, 0.22); color: #fecaca; }
+.theme-dark .stale-healthy-strip { background: rgba(45, 125, 95, 0.16); border-color: rgba(45, 125, 95, 0.38); color: #8be0bc; }
+.theme-dark .related-chain-card.has-links { background: rgba(52, 104, 155, 0.14); border-color: rgba(96, 165, 250, 0.32); }
+.theme-dark .chain-node-pill.is-current { background: rgba(196, 154, 76, 0.12); }
+.theme-dark .chain-badge-mini { background: rgba(52, 104, 155, 0.24); color: #bfdbfe; border-color: rgba(96, 165, 250, 0.38); }
+.theme-dark .won-workflow-strip { background: rgba(196, 154, 76, 0.14); border-color: rgba(196, 154, 76, 0.42); }
+.theme-dark .workflow-hero { background: rgba(52, 104, 155, 0.16); border-color: rgba(96, 165, 250, 0.3); }
+.theme-dark .workflow-hero-gold { background: rgba(196, 154, 76, 0.14); border-color: rgba(196, 154, 76, 0.38); }
+.theme-dark .workflow-card-done { background: rgba(45, 125, 95, 0.16); border-color: rgba(45, 125, 95, 0.4); }
+.theme-dark .workflow-done-note { color: #8be0bc; }
+.theme-dark .link-candidate-row.is-selected { background: rgba(45, 125, 95, 0.18); border-color: #38a178; }
+.theme-dark .contract-addon-chip.is-selected-chip { background: var(--gold); border-color: var(--gold); color: #0e1828; }
+
+@media (max-width: 1100px) {
+  .stale-radar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .stale-radar-grid { grid-template-columns: 1fr; }
+}

@@ -620,7 +620,7 @@ export function SetupScreen() {
         <div className="auth-logo-box setup-logo-box">
           <BrandLogo variant="light" size="lg" />
         </div>
-        <p className="eyebrow">TOKAN VEKALAT · V1.1</p>
+        <p className="eyebrow">TOKAN VEKALAT · V1.2</p>
         <h1>پیکربندی اتصال امن Firebase</h1>
         <p>
           برای حفاظت از اطلاعات محرمانه موکلان، توکان وکالت بدون اتصال احراز هویت و پایگاه داده ابری اجرا نمی‌شود.
@@ -633,7 +633,7 @@ export function SetupScreen() {
         </ol>
         <div className="setup-note">
           <ShieldCheck size={18} />
-          نسخه ۱.۱ کاملاً از همان متغیرهای محیطی و قواعد امنیتی Firebase پشتیبانی می‌کند و داده‌های قبلی را حفظ می‌نماید.
+          نسخه ۱.۲ کاملاً از همان متغیرهای محیطی و قواعد امنیتی Firebase پشتیبانی می‌کند و داده‌های قبلی را حفظ می‌نماید.
         </div>
       </div>
     </main>
@@ -663,7 +663,7 @@ export function LoginScreen({ onLogin, onReset, busy, toast }) {
         <div className="auth-logo-box">
           <BrandLogo variant="light" size="lg" />
         </div>
-        <p className="eyebrow">TOKAN VEKALAT · V1.1</p>
+        <p className="eyebrow">TOKAN VEKALAT · V1.2</p>
         <h1>ورود به دفتر کار دیجیتال</h1>
         <p className="auth-subtitle">
           مدیریت یکپارچه پرونده‌ها، تقویم شمسی، مواعد قضایی، مالی و تنظیم لوایح
