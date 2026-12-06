@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, ArrowLeftRight, CalendarClock, Check, CheckCircle2, Eraser,
   FileText, FileUp, Layers, RefreshCw, Scale, ShieldAlert, Sparkles,
@@ -21,6 +21,8 @@ export default function AdliranImportModal({
   existingCases = [],
   existingEvents = [],
   targetCase = null,
+  initialText = '',
+  fromExtension = false,
   onCommitImport
 }) {
   const [step, setStep] = useState('input');
@@ -61,6 +63,7 @@ export default function AdliranImportModal({
   });
 
   const fileInputRef = useRef(null);
+  const autoHydratedRef = useRef('');
 
   const matchedExistingCase = useMemo(() => {
     if (targetCase) return targetCase;
@@ -135,6 +138,16 @@ export default function AdliranImportModal({
   }, [parsed, form.importScope, form.syncMode, matchedExistingCase, selectedEvents.length]);
 
   const phaseTrack = useMemo(() => getCasePhases(form.category), [form.category]);
+
+  useEffect(() => {
+    if (!open || !initialText || !initialText.trim()) return;
+    if (autoHydratedRef.current === initialText) return;
+    autoHydratedRef.current = initialText;
+    setInputMode('text');
+    setPastedText(initialText);
+    const result = parseAdliranReport(initialText);
+    hydrateFromParsed(result);
+  }, [open, initialText]);
 
   if (!open) return null;
 
@@ -488,8 +501,9 @@ export default function AdliranImportModal({
           )}
 
           <div className="adliran-hints">
-            <strong>قابلیت‌های موتور هوشمند عدلیران (نسخه ۱.۱):</strong>
+            <strong>قابلیت‌های موتور هوشمند عدلیران (نسخه ۱.۳):</strong>
             <ul>
+              <li><b>ورود تک‌کلیک از افزونه کروم و اج:</b> بدون نیاز به دانلود فایل PDF، از روی صفحه روند کار عدل ایران مستقیم پرونده را به این پنجره بفرست</li>
               <li><b>تشخیص خودکار مهلت اعتراض با تعطیلات رسمی (ماده ۴۴۴ ق.آ.د.م):</b> شناسایی صدور و ابلاغ رأی بدوی (مهلت ۲۰ روزه تجدیدنظر)، ابلاغ نظریه کارشناسی (مهلت ۷ روزه) و اخطار رفع نقص</li>
               <li><b>پشتیبانی کامل از شعب حروفی و دادسرا/شورا:</b> خوانش دقیق «شعبه پنجم بازپرسی»، «شعبه اول»، «شورای حل اختلاف»، نیابت قضایی و دستور جلب</li>
               <li><b>مدیریت ۴ نقش هم‌زمان:</b> تفکیک چند موکل، چند خوانده، <b>وکیل همکار (تیم ما)</b> و <b>وکیل طرف مقابل</b></li>
@@ -502,7 +516,7 @@ export default function AdliranImportModal({
             <CheckCircle2 size={20} />
             <div>
               <strong>
-                تحلیل موفق: {toPersianDigits(parsed.stats.totalEvents)} رویداد ({toPersianDigits(parsed.stats.milestones)} رویداد کلیدی) استخراج شد
+                {fromExtension ? 'دریافت مستقیم از افزونه مرورگر · ' : ''}تحلیل موفق: {toPersianDigits(parsed.stats.totalEvents)} رویداد ({toPersianDigits(parsed.stats.milestones)} رویداد کلیدی) استخراج شد
               </strong>
               <small>
                 کلاسه: <b dir="ltr">{parsed.caseNumber || '—'}</b> · ردیف فرعی: <b>{toPersianDigits(parsed.subRow || '—')}</b> ·

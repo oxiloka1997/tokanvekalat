@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowDownToLine, Check, Download, History, RefreshCw, RotateCcw,
+  ArrowDownToLine, Check, Copy, Download, History, Puzzle, RefreshCw, RotateCcw,
   ShieldCheck, Trash2, UserCheck
 } from 'lucide-react';
 import { toPersianDigits } from '../dateUtils';
@@ -73,7 +73,8 @@ export default function SettingsPage({
   setUpgradeEmail,
   upgradePassword,
   setUpgradePassword,
-  onUpgrade
+  onUpgrade,
+  onCopyText
 }) {
   const [profileForm, setProfileForm] = useState(DEFAULT_PROFILE);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -246,13 +247,34 @@ export default function SettingsPage({
         </div>
       </section>
 
+      <section className="panel extension-guide-card">
+        <div className="extension-guide-head">
+          <div className="settings-icon gold-settings" style={{ marginBottom: 0 }}>
+            <Puzzle size={20} />
+          </div>
+          <div>
+            <h3>افزونه تک‌کلیک کروم و اج (بدون نیاز به دانلود PDF)</h3>
+            <p>پس از نصب پوشه <code>tokan-extension</code> از بخش <code>Extensions ← Load unpacked</code>، نشانی زیر را یک بار داخل افزونه وارد کن تا هر صفحه روند کار عدل ایران با یک کلیک وارد توکان شود.</p>
+          </div>
+        </div>
+        <div className="extension-origin-row">
+          <code dir="ltr">{typeof window !== 'undefined' ? window.location.origin : ''}</code>
+          <button
+            type="button"
+            className="button button-outline button-small"
+            onClick={() => onCopyText?.(window.location.origin, 'نشانی پنل توکان کپی شد — در کادر نشانی افزونه Paste کن.')}
+          >
+            <Copy size={14} /> کپی نشانی پنل برای افزونه
+          </button>
+        </div>
+      </section>
+
       <section className="panel about-system-card">
         <div className="about-system-brand">
-          <BrandLogo variant="light" size="md" className="logo-for-light" />
-          <BrandLogo variant="dark" size="md" className="logo-for-dark" />
+          <BrandLogo variant="auto" size="md" layout="horizontal" />
           <div className="about-system-copy">
             <strong>سامانه هوشمند مدیریت دفتر وکالت توکان وکالت</strong>
-            <p>نسخه ۱.۲ · رادار پرونده‌های راکد، زنجیره کارهای هوشمند، پیوند پرونده‌ها، همگام‌سازی عدلیران و کاردکس مالی</p>
+            <p>نسخه ۱.۳ · افزونه تک‌کلیک کروم/اج، هویت بصری برداری جدید، رادار پرونده‌های راکد، زنجیره کارها و پیوند پرونده‌ها</p>
           </div>
         </div>
         <div className="about-system-credit">

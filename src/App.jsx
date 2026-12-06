@@ -53,6 +53,41 @@ function documentRef(uid, name, id) {
   return doc(db, 'users', uid, name, id);
 }
 
+// Decodes Adliran case text sent locally via URL hash from the Tokan Chrome/Edge extension
+async function decodeExtensionHash(hashStr = '') {
+  const raw = String(hashStr || '');
+  const isGz = raw.startsWith('#adliran-ext-gz=');
+  const isPlain = raw.startsWith('#adliran-ext=');
+  if (!isGz && !isPlain) return null;
+
+  try {
+    const b64url = raw.slice(raw.indexOf('=') + 1).trim();
+    if (!b64url) return null;
+    const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const binary = atob(b64 + pad);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+
+    let jsonStr = '';
+    if (isGz && typeof DecompressionStream !== 'undefined') {
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([bytes]).stream().pipeThrough(ds);
+      jsonStr = await new Response(stream).text();
+    } else {
+      jsonStr = new TextDecoder('utf-8').decode(bytes);
+    }
+
+    const parsed = JSON.parse(jsonStr);
+    if (parsed && typeof parsed.text === 'string' && parsed.text.trim()) {
+      return parsed;
+    }
+  } catch (err) {
+    console.error('Extension payload decode failed:', err);
+  }
+  return null;
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -89,6 +124,9 @@ export default function App() {
   const [quickTxForm, setQuickTxForm] = useState(EMPTY_TRANSACTION);
   const [adliranModalOpen, setAdliranModalOpen] = useState(false);
   const [adliranTargetCase, setAdliranTargetCase] = useState(null);
+  const [adliranInitialText, setAdliranInitialText] = useState('');
+  const [adliranFromExt, setAdliranFromExt] = useState(false);
+  const [pendingExtensionText, setPendingExtensionText] = useState('');
   const [contractModalCase, setContractModalCase] = useState(null);
   const [hearingPrompt, setHearingPrompt] = useState(null);
   const [wonWorkflowCase, setWonWorkflowCase] = useState(null);
@@ -140,6 +178,36 @@ export default function App() {
   useEffect(() => {
     document.body.classList.toggle('theme-dark-body', darkMode);
   }, [darkMode]);
+
+  // v1.3 Chrome/Edge Extension Bridge: capture #adliran-ext= / #adliran-ext-gz= locally & scrub URL immediately
+  useEffect(() => {
+    let active = true;
+    const checkHash = async () => {
+      if (!window.location.hash.startsWith('#adliran-ext')) return;
+      const payload = await decodeExtensionHash(window.location.hash);
+      // Immediately clear sensitive case text from URL bar & browser history
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (active && payload?.text) {
+        setPendingExtensionText(payload.text);
+      }
+    };
+    checkHash();
+    window.addEventListener('hashchange', checkHash);
+    return () => {
+      active = false;
+      window.removeEventListener('hashchange', checkHash);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user || dataLoading || !pendingExtensionText) return;
+    setAdliranTargetCase(null);
+    setAdliranInitialText(pendingExtensionText);
+    setAdliranFromExt(true);
+    setAdliranModalOpen(true);
+    setPendingExtensionText('');
+    showToast('متن پرونده از افزونه مرورگر توکان دریافت و تحلیل شد.');
+  }, [user, dataLoading, pendingExtensionText]);
 
   useEffect(() => {
     const onGlobalKey = (e) => {
@@ -428,9 +496,11 @@ export default function App() {
     }
   };
 
-  // Adliran PDF Import / Sync Handler
+  // Adliran PDF / Extension Import & Sync Handler
   const openAdliranModal = (targetCase = null) => {
     setAdliranTargetCase(targetCase);
+    setAdliranInitialText('');
+    setAdliranFromExt(false);
     setAdliranModalOpen(true);
   };
 
@@ -1804,6 +1874,29 @@ export default function App() {
     }
   };
 
+  const PAGE_TITLES = {
+    dashboard: 'داشبورد',
+    analytics: 'آمار و آنالیز',
+    cases: 'پرونده‌های فعال',
+    actions: 'اقدامات و مواعد',
+    calendar: 'تقویم شمسی',
+    clients: 'دفترچه موکلان',
+    finance: 'مالی و تمبر',
+    drafts: 'استودیوی لایحه',
+    archive: 'بایگانی',
+    trash: 'سطل بازیافت',
+    settings: 'تنظیمات'
+  };
+
+  useEffect(() => {
+    if (!user) {
+      document.title = 'توکان وکالت';
+    } else {
+      const shortTitle = PAGE_TITLES[activePage] || 'داشبورد';
+      document.title = `توکان وکالت · ${shortTitle}`;
+    }
+  }, [user, activePage]);
+
   if (!firebaseReady) return <SetupScreen />;
   if (authLoading) {
     return (
@@ -1841,8 +1934,8 @@ export default function App() {
       <aside className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-brand sidebar-brand-logo">
           <div className="sidebar-logo-wrap">
-            <BrandLogo variant="dark" size="sm" />
-            <small>نسخه ۱.۲ · مدیریت هوشمند پرونده</small>
+            <BrandLogo variant="dark" size="sm" layout="horizontal" />
+            <small className="sidebar-ver-note">نسخه ۱.۳ · مدیریت هوشمند پرونده</small>
           </div>
           <IconButton title="بستن منو" onClick={() => setMobileNavOpen(false)}>
             <X size={18} />
@@ -2137,11 +2230,12 @@ export default function App() {
             upgradePassword={upgradePassword}
             setUpgradePassword={setUpgradePassword}
             onUpgrade={upgradeAnonymousAccount}
+            onCopyText={copyText}
           />
         )}
 
         <footer className="app-footer">
-          <span>توکان وکالت · نسخه ۱.۲ · طراحی و توسعه توسط <strong>سعید وزیری</strong></span>
+          <span>توکان وکالت · نسخه ۱.۳ · طراحی و توسعه توسط <strong>سعید وزیری</strong></span>
           <span>
             <ShieldCheck size={13} /> پردازش PDF کاملاً داخل مرورگر و داده‌ها ایزوله در فضای کاری هر وکیل ذخیره می‌شوند.
           </span>
@@ -2362,10 +2456,14 @@ export default function App() {
           onClose={() => {
             setAdliranModalOpen(false);
             setAdliranTargetCase(null);
+            setAdliranInitialText('');
+            setAdliranFromExt(false);
           }}
           existingCases={cases}
           existingEvents={events}
           targetCase={adliranTargetCase}
+          initialText={adliranInitialText}
+          fromExtension={adliranFromExt}
           onCommitImport={commitAdliranImport}
         />
       )}

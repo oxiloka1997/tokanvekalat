@@ -3156,3 +3156,120 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (max-width: 650px) {
   .stale-radar-grid { grid-template-columns: 1fr; }
 }
+
+
+/* ============================================================
+   Version 1.3.0 — Vector Brand Lockup (T+Pillar Emblem +
+   Bilingual Typography) & Chrome/Edge Extension Card
+   ============================================================ */
+.tokan-emblem-svg {
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 6px 14px rgba(15, 31, 54, 0.16));
+}
+
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  user-select: none;
+}
+.brand-lockup-stacked {
+  flex-direction: column;
+  text-align: center;
+  gap: 10px;
+}
+.brand-lockup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.brand-lockup-stacked .brand-lockup-text {
+  align-items: center;
+}
+.brand-lockup-fa {
+  font-weight: 900;
+  letter-spacing: -0.35px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.brand-lockup-en {
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  line-height: 1.2;
+  direction: ltr;
+  text-transform: uppercase;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+/* Sizes */
+.brand-lockup-sm .brand-lockup-fa { font-size: 16.5px; }
+.brand-lockup-sm .brand-lockup-en { font-size: 8.5px; letter-spacing: 1.5px; }
+.brand-lockup-md .brand-lockup-fa { font-size: 18.5px; }
+.brand-lockup-md .brand-lockup-en { font-size: 9.5px; }
+.brand-lockup-lg .brand-lockup-fa { font-size: 23px; }
+.brand-lockup-lg .brand-lockup-en { font-size: 10.5px; letter-spacing: 2.4px; }
+
+/* Color Variants */
+.brand-lockup-dark .brand-lockup-fa { color: #ffffff; }
+.brand-lockup-dark .brand-lockup-en { color: #e2bd73; }
+.brand-lockup-light .brand-lockup-fa { color: #0f1f36; }
+.brand-lockup-light .brand-lockup-en { color: #a77e2e; }
+.brand-lockup-auto .brand-lockup-fa { color: var(--navy); }
+.brand-lockup-auto .brand-lockup-en { color: var(--gold); }
+
+.sidebar-ver-note {
+  padding-right: 49px;
+  font-size: 9.5px !important;
+  color: #8ea3bc !important;
+  margin-top: -2px;
+}
+
+/* Settings Chrome/Edge Extension Guide Card */
+.extension-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  border-color: rgba(196, 154, 76, 0.42);
+  background: linear-gradient(135deg, #fdfaf2, var(--paper));
+}
+.extension-guide-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.extension-guide-head h3 { margin: 0 0 4px; font-size: 13.5px; color: var(--navy); }
+.extension-guide-head p { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.85; }
+.extension-guide-head code {
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  padding: 1px 6px;
+  border-radius: 5px;
+  direction: ltr;
+  display: inline-block;
+  font-size: 10.5px;
+  color: var(--navy);
+}
+.extension-origin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+}
+.extension-origin-row code {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+.theme-dark .extension-guide-card {
+  background: linear-gradient(135deg, rgba(196, 154, 76, 0.1), var(--paper));
+  border-color: rgba(196, 154, 76, 0.35);
+}

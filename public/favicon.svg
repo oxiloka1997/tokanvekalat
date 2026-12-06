@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tokanBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#173054"/>
+      <stop offset="100%" stop-color="#0b1729"/>
+    </linearGradient>
+    <linearGradient id="tokanGold" x1="14" y1="12" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#efd492"/>
+      <stop offset="52%" stop-color="#cfa352"/>
+      <stop offset="100%" stop-color="#b48636"/>
+    </linearGradient>
+  </defs>
+  <!-- Navy Squircle Frame -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#tokanBg)"/>
+  <rect x="3.5" y="3.5" width="57" height="57" rx="13.5" stroke="#d9b468" stroke-opacity="0.34" stroke-width="1.5"/>
+  <!-- Architectural T-Top Capital (Entablature) -->
+  <rect x="12" y="13" width="40" height="7.5" rx="2.6" fill="url(#tokanGold)"/>
+  <rect x="17" y="22.5" width="30" height="3" rx="1.4" fill="#f3dca4" fill-opacity="0.9"/>
+  <!-- Three Fluted Pillar Shafts forming the T Stem -->
+  <rect x="21" y="28" width="5.4" height="17.5" rx="2" fill="url(#tokanGold)"/>
+  <rect x="29.3" y="28" width="5.4" height="17.5" rx="2" fill="#f6e3b4"/>
+  <rect x="37.6" y="28" width="5.4" height="17.5" rx="2" fill="url(#tokanGold)"/>
+  <!-- Classical Pedestal Base -->
+  <rect x="17.5" y="48" width="29" height="4.8" rx="2" fill="url(#tokanGold)"/>
+</svg>

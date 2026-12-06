@@ -11,22 +11,58 @@ import {
 } from '../dateUtils';
 import { formatNumberWithCommas, numberToPersianWords, toNumber } from '../utils/helpers';
 
-export function BrandLogo({ variant = 'light', size = 'md', className = '' }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <div className={`brand-mark ${size === 'lg' ? 'large' : ''} ${className}`}>
-        <ScaleMark size={size === 'lg' ? 30 : 24} />
-      </div>
-    );
-  }
+export function TokanEmblem({ size = 40, className = '' }) {
   return (
-    <img
-      src={variant === 'dark' ? '/logo-dark.png' : '/logo-light.png'}
-      alt="توکان وکالت"
-      className={`brand-logo brand-logo-${size} ${className}`}
-      onError={() => setFailed(true)}
-    />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      fill="none"
+      className={`tokan-emblem-svg ${className}`}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="tokanEmblemBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#173054" />
+          <stop offset="100%" stopColor="#0b1729" />
+        </linearGradient>
+        <linearGradient id="tokanEmblemGold" x1="14" y1="12" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#efd492" />
+          <stop offset="52%" stopColor="#cfa352" />
+          <stop offset="100%" stopColor="#b48636" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#tokanEmblemBg)" />
+      <rect x="3.5" y="3.5" width="57" height="57" rx="13.5" stroke="#d9b468" strokeOpacity="0.38" strokeWidth="1.5" />
+      <rect x="12" y="13" width="40" height="7.5" rx="2.6" fill="url(#tokanEmblemGold)" />
+      <rect x="17" y="22.5" width="30" height="3" rx="1.4" fill="#f3dca4" fillOpacity="0.92" />
+      <rect x="21" y="28" width="5.4" height="17.5" rx="2" fill="url(#tokanEmblemGold)" />
+      <rect x="29.3" y="28" width="5.4" height="17.5" rx="2" fill="#f6e3b4" />
+      <rect x="37.6" y="28" width="5.4" height="17.5" rx="2" fill="url(#tokanEmblemGold)" />
+      <rect x="17.5" y="48" width="29" height="4.8" rx="2" fill="url(#tokanEmblemGold)" />
+    </svg>
+  );
+}
+
+export function BrandLogo({
+  variant = 'light',
+  size = 'md',
+  layout = 'horizontal',
+  subtitle = 'TOKAN VEKALAT',
+  className = ''
+}) {
+  const emblemPx = size === 'lg' ? 56 : size === 'sm' ? 38 : 44;
+  return (
+    <div
+      className={`brand-lockup brand-lockup-${variant} brand-lockup-${size} brand-lockup-${layout} ${className}`}
+      aria-label="توکان وکالت"
+    >
+      <TokanEmblem size={emblemPx} />
+      <div className="brand-lockup-text">
+        <strong className="brand-lockup-fa">توکان وکالت</strong>
+        {subtitle && <span className="brand-lockup-en">{subtitle}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -618,9 +654,9 @@ export function SetupScreen() {
     <main className="setup-screen" dir="rtl">
       <div className="setup-card">
         <div className="auth-logo-box setup-logo-box">
-          <BrandLogo variant="light" size="lg" />
+          <BrandLogo variant="light" size="md" layout="horizontal" />
         </div>
-        <p className="eyebrow">TOKAN VEKALAT · V1.2</p>
+        <p className="eyebrow">TOKAN VEKALAT · V1.3</p>
         <h1>پیکربندی اتصال امن Firebase</h1>
         <p>
           برای حفاظت از اطلاعات محرمانه موکلان، توکان وکالت بدون اتصال احراز هویت و پایگاه داده ابری اجرا نمی‌شود.
@@ -633,7 +669,7 @@ export function SetupScreen() {
         </ol>
         <div className="setup-note">
           <ShieldCheck size={18} />
-          نسخه ۱.۲ کاملاً از همان متغیرهای محیطی و قواعد امنیتی Firebase پشتیبانی می‌کند و داده‌های قبلی را حفظ می‌نماید.
+          نسخه ۱.۳ کاملاً از همان متغیرهای محیطی و قواعد امنیتی Firebase پشتیبانی می‌کند و داده‌های قبلی را حفظ می‌نماید.
         </div>
       </div>
     </main>
@@ -661,9 +697,9 @@ export function LoginScreen({ onLogin, onReset, busy, toast }) {
       <div className="auth-decoration decoration-two" />
       <section className="auth-card">
         <div className="auth-logo-box">
-          <BrandLogo variant="light" size="lg" />
+          <BrandLogo variant="light" size="lg" layout="stacked" />
         </div>
-        <p className="eyebrow">TOKAN VEKALAT · V1.2</p>
+        <p className="eyebrow">TOKAN VEKALAT · V1.3</p>
         <h1>ورود به دفتر کار دیجیتال</h1>
         <p className="auth-subtitle">
           مدیریت یکپارچه پرونده‌ها، تقویم شمسی، مواعد قضایی، مالی و تنظیم لوایح
